@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: booklibrary
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+server:
+  error:
+    include-message: always
