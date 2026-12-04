@@ -16,6 +16,11 @@ booklibrary:
         password: "{noop}librarian"
         roles: [LIBRARIAN]
 
+logging:
+  structured:
+    format:
+      console: ""   # plain text logs on a developer machine
+
 springdoc:
   api-docs:
     enabled: true

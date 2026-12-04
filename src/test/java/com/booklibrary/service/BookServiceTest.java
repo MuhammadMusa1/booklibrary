@@ -4,9 +4,14 @@ import com.booklibrary.api.BookRequest;
 import com.booklibrary.audit.AuditEvent;
 import com.booklibrary.audit.AuditEventRepository;
 import com.booklibrary.domain.Book;
+import com.booklibrary.domain.BookRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -27,6 +32,29 @@ class BookServiceTest {
     @Autowired
     private AuditEventRepository auditEvents;
 
+    @Autowired
+    private BookRepository repository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Test
+    void staleUpdateShouldFailInsteadOfOverwriting() {
+        Book created = service.create(new BookRequest("Original", "Author", 2000));
+        TransactionTemplate outer = new TransactionTemplate(transactionManager);
+        TransactionTemplate inner = new TransactionTemplate(transactionManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        assertThrows(OptimisticLockingFailureException.class, () -> outer.executeWithoutResult(status -> {
+            Book stale = repository.findById(created.getId()).orElseThrow();
+            // Another request changes the same book and commits first.
+            inner.executeWithoutResult(s -> service.update(created.getId(), new BookRequest("Winner", "Author", 2000)));
+            stale.update("Loser", "Author", 2000);
+        }));
+
+        assertEquals("Winner", service.findById(created.getId()).getTitle());
+    }
+
     @Test
     @WithMockUser(username = "alice", roles = "LIBRARIAN")
     void createAndFindByIdShouldWork() {
@@ -46,7 +74,7 @@ class BookServiceTest {
 
     @Test
     void futurePublicationYearShouldBeRejected() {
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(InvalidBookException.class,
                 () -> service.create(new BookRequest("Future", "Nobody", 9999)));
     }
 

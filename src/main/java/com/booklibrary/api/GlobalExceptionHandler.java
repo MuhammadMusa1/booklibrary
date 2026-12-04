@@ -1,53 +1,79 @@
 package com.booklibrary.api;
 
 import com.booklibrary.service.BookNotFoundException;
+import com.booklibrary.service.InvalidBookException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+/**
+ * Turns exceptions into RFC 7807 responses. Only messages written for clients are shown;
+ * anything unexpected becomes a generic 500 with a trace id that points to the server log.
+ * Standard Spring MVC errors (bad JSON, wrong UUID, unknown path...) are handled by the parent class.
+ */
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(BookNotFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ProblemDetail handleBookNotFound(BookNotFoundException ex) {
-        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
-        problemDetail.setTitle("Book Not Found");
-        problemDetail.setDetail(ex.getMessage());
-        return problemDetail;
+        return problem(HttpStatus.NOT_FOUND, "Book Not Found", ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidBookException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ProblemDetail handleInvalidBook(InvalidBookException ex) {
+        return problem(HttpStatus.BAD_REQUEST, "Invalid Data", ex.getMessage());
     }
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
     public ProblemDetail handleConcurrentModification(OptimisticLockingFailureException ex) {
-        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.CONFLICT);
-        problemDetail.setTitle("Concurrent Modification");
-        problemDetail.setDetail("The book was changed or deleted by another request. Reload it and try again.");
-        return problemDetail;
+        return problem(HttpStatus.CONFLICT, "Concurrent Modification",
+                "The book was changed or deleted by another request. Reload it and try again.");
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ProblemDetail handleValidation(MethodArgumentNotValidException ex) {
-        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
-        problemDetail.setTitle("Validation Error");
-        problemDetail.setDetail(ex.getBindingResult().getFieldErrors().stream()
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public ProblemDetail handleUnexpected(Exception ex) {
+        log.error("Unhandled exception", ex);
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error",
+                "An unexpected error occurred. Quote the traceId when contacting support.");
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+                                                                  HttpHeaders headers,
+                                                                  HttpStatusCode status,
+                                                                  WebRequest request) {
+        String detail = ex.getBindingResult().getFieldErrors().stream()
                 .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .findFirst()
-                .orElse("Invalid request"));
-        return problemDetail;
+                .orElse("Invalid request");
+        return ResponseEntity.badRequest().body(problem(HttpStatus.BAD_REQUEST, "Validation Error", detail));
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ProblemDetail handleIllegalArgument(IllegalArgumentException ex) {
-        ProblemDetail problemDetail = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
-        problemDetail.setTitle("Invalid Data");
-        problemDetail.setDetail(ex.getMessage());
+    private static ProblemDetail problem(HttpStatus status, String title, String detail) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(status, detail);
+        problemDetail.setTitle(title);
+        String traceId = MDC.get("traceId");
+        if (traceId != null) {
+            problemDetail.setProperty("traceId", traceId);
+        }
         return problemDetail;
     }
 }

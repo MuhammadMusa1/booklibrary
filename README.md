@@ -26,9 +26,22 @@ and turns on Swagger UI. Never use it outside a developer machine.
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection |
 | `BOOKLIBRARY_SECURITY_USERS_<n>_USERNAME` | API account name |
 | `BOOKLIBRARY_SECURITY_USERS_<n>_PASSWORD` | encoded password, e.g. `{bcrypt}$2a$10$...` |
-| `BOOKLIBRARY_SECURITY_USERS_<n>_ROLES` | `READER` or `LIBRARIAN` |
+| `BOOKLIBRARY_SECURITY_USERS_<n>_ROLES` | `READER`, `LIBRARIAN` or `MONITORING` |
+| `RATE_LIMIT_PER_MINUTE` | requests per client IP per minute on `/api/**` (default 120) |
+| `TLS_ENABLED`, `TLS_KEY_STORE`, `TLS_KEY_STORE_PASSWORD` | HTTPS with a PKCS12 key store (TLS 1.2/1.3), when no TLS proxy is in front |
 
 Without accounts every `/api` call is rejected with 401.
+
+## Observability
+- Logs are JSON (ECS) with `traceId`/`spanId`; the `local` profile prints plain text.
+- Error responses carry `traceId` so support can find the log line. Unexpected errors return a generic 500 without internal details.
+- `/actuator/health/liveness` and `/actuator/health/readiness` for Kubernetes probes (public).
+- `/actuator/prometheus` for metrics (role `MONITORING`), including `booklibrary_ratelimit_rejected_total`.
+
+## Rate limiting
+`/api/**` allows `RATE_LIMIT_PER_MINUTE` requests per client IP per minute and answers 429 with `Retry-After` above that.
+It runs before authentication, so password guessing is limited too. Counters are per instance:
+with several instances keep the main limit on the API gateway.
 
 ## Build and test
 Tests use an in-memory H2 database (profile `test`), no PostgreSQL needed.

@@ -72,7 +72,7 @@ public class BookService {
 
     private static void validatePublicationYear(int publicationYear) {
         if (publicationYear > Year.now().getValue()) {
-            throw new IllegalArgumentException("Publication year cannot be in the future");
+            throw new InvalidBookException("Publication year cannot be in the future");
         }
     }
 
