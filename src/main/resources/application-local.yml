@@ -1,0 +1,28 @@
+# Local development only. Start the database with: docker compose up -d
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/booklibrary
+    username: booklibrary
+    password: booklibrary
+
+# Demo accounts for local runs only. Never use this profile outside a developer machine.
+booklibrary:
+  security:
+    users:
+      - username: reader
+        password: "{noop}reader"
+        roles: [READER]
+      - username: librarian
+        password: "{noop}librarian"
+        roles: [LIBRARIAN]
+
+logging:
+  structured:
+    format:
+      console: ""   # plain text logs on a developer machine
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
