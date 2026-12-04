@@ -1,29 +1,83 @@
 package com.booklibrary.service;
 
 import com.booklibrary.api.BookRequest;
+import com.booklibrary.audit.AuditEvent;
+import com.booklibrary.audit.AuditEventRepository;
+import com.booklibrary.domain.Book;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.ActiveProfiles;
+
+import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+@SpringBootTest
+@ActiveProfiles("test")
 class BookServiceTest {
 
-    private final BookService service = new BookService();
+    @Autowired
+    private BookService service;
+
+    @Autowired
+    private AuditEventRepository auditEvents;
 
     @Test
+    @WithMockUser(username = "alice", roles = "LIBRARIAN")
     void createAndFindByIdShouldWork() {
-        BookRequest request = new BookRequest("Domain-Driven Design", "Eric Evans", 2003);
+        Book created = service.create(new BookRequest("Domain-Driven Design", "Eric Evans", 2003));
+        Book found = service.findById(created.getId());
 
-        var created = service.create(request);
-        var found = service.findById(created.id());
-
-        assertEquals("Domain-Driven Design", found.title());
-        assertEquals("Eric Evans", found.author());
-        assertEquals(2003, found.publicationYear());
+        assertEquals("Domain-Driven Design", found.getTitle());
+        assertEquals("Eric Evans", found.getAuthor());
+        assertEquals(2003, found.getPublicationYear());
+        assertEquals("alice", found.getCreatedBy());
     }
 
     @Test
     void findByIdShouldThrowWhenNotFound() {
-        assertThrows(BookNotFoundException.class, () -> service.findById(java.util.UUID.randomUUID()));
+        assertThrows(BookNotFoundException.class, () -> service.findById(UUID.randomUUID()));
+    }
+
+    @Test
+    void futurePublicationYearShouldBeRejected() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.create(new BookRequest("Future", "Nobody", 9999)));
+    }
+
+    @Test
+    void updateAfterDeleteShouldNotResurrectBook() {
+        Book created = service.create(new BookRequest("Gone", "Someone", 2000));
+        service.delete(created.getId());
+
+        assertThrows(BookNotFoundException.class,
+                () -> service.update(created.getId(), new BookRequest("Back", "Someone", 2000)));
+        assertThrows(BookNotFoundException.class, () -> service.findById(created.getId()));
+    }
+
+    @Test
+    @WithMockUser(username = "bob", roles = "LIBRARIAN")
+    void changesShouldBeAudited() {
+        Book created = service.create(new BookRequest("Audited", "Author", 2010));
+        service.update(created.getId(), new BookRequest("Audited 2", "Author", 2011));
+        service.delete(created.getId());
+
+        List<AuditEvent> events = auditEvents
+                .findByEntityTypeAndEntityIdOrderByIdAsc("Book", created.getId().toString());
+
+        assertEquals(List.of(AuditEvent.Action.CREATE, AuditEvent.Action.UPDATE, AuditEvent.Action.DELETE),
+                events.stream().map(AuditEvent::getAction).toList());
+        assertTrue(events.stream().allMatch(e -> e.getPrincipal().equals("bob")));
+    }
+
+    @Test
+    void pageSizeShouldBeCapped() {
+        assertEquals(BookService.MAX_PAGE_SIZE, service.findAll(0, 10_000).getSize());
+        assertEquals(1, service.findAll(-5, 0).getSize());
     }
 }

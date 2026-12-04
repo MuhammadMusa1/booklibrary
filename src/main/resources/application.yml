@@ -1,6 +1,29 @@
 spring:
   application:
     name: booklibrary
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none   # schema is owned by Flyway (src/main/resources/db/migration)
+  flyway:
+    enabled: true
+
+# API accounts. Provide them through environment variables or a secret store, e.g.
+#   BOOKLIBRARY_SECURITY_USERS_0_USERNAME=librarian
+#   BOOKLIBRARY_SECURITY_USERS_0_PASSWORD={bcrypt}$2a$10$...
+#   BOOKLIBRARY_SECURITY_USERS_0_ROLES=LIBRARIAN
+# Without accounts every /api call is rejected with 401.
+
+# Swagger UI is off by default; the "local" profile turns it on.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
 
 management:
   endpoints:
