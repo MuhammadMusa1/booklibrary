@@ -22,7 +22,8 @@ public class BookService {
     public static final int MAX_PAGE_SIZE = 100;
 
     private static final String ENTITY_TYPE = "Book";
-    private static final Sort DEFAULT_SORT = Sort.by("title").and(Sort.by("id"));
+    // Case-insensitive by title, then by id so pages are stable when titles repeat.
+    private static final Sort DEFAULT_SORT = Sort.by(Sort.Order.asc("title").ignoreCase(), Sort.Order.asc("id"));
 
     private final BookRepository repository;
     private final AuditService auditService;

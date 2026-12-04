@@ -85,4 +85,11 @@ Base URL: `http://localhost:8080`
   "publicationYear": 2008
 }
 ```
-Title and author are limited to 255 characters.
+Title and author are limited to 255 characters; `publicationYear` is required.
+A 400 validation response lists every broken field:
+```json
+{ "title": "Validation Error", "status": 400,
+  "detail": "author: Author is required; title: Title is required",
+  "errors": [ { "field": "author", "message": "Author is required" },
+              { "field": "title",  "message": "Title is required" } ] }
+```

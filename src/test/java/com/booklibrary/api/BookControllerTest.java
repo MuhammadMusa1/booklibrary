@@ -106,6 +106,30 @@ class BookControllerTest {
 
     @Test
     @WithMockUser(roles = "LIBRARIAN")
+    void allValidationErrorsShouldBeReturnedTogether() throws Exception {
+        mockMvc.perform(post("/api/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"\",\"author\":\"\",\"publicationYear\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.length()").value(3))
+                .andExpect(jsonPath("$.errors[0].field").value("author"))
+                .andExpect(jsonPath("$.errors[1].field").value("publicationYear"))
+                .andExpect(jsonPath("$.errors[2].field").value("title"));
+    }
+
+    @Test
+    @WithMockUser(roles = "LIBRARIAN")
+    void missingYearShouldBeReportedAsRequired() throws Exception {
+        mockMvc.perform(post("/api/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"X\",\"author\":\"Y\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("publicationYear"))
+                .andExpect(jsonPath("$.errors[0].message").value("Publication year is required"));
+    }
+
+    @Test
+    @WithMockUser(roles = "LIBRARIAN")
     void futureYearShouldBeBadRequest() throws Exception {
         mockMvc.perform(post("/api/books")
                         .contentType(MediaType.APPLICATION_JSON)

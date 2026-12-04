@@ -104,6 +104,21 @@ class BookServiceTest {
     }
 
     @Test
+    void titlesShouldBeSortedIgnoringCase() {
+        String marker = UUID.randomUUID().toString().substring(0, 8);
+        service.create(new BookRequest("zen " + marker, "Author", 2000));
+        service.create(new BookRequest("Zebra " + marker, "Author", 2000));
+        service.create(new BookRequest("apple " + marker, "Author", 2000));
+
+        List<String> titles = service.findAll(0, BookService.MAX_PAGE_SIZE).getContent().stream()
+                .map(Book::getTitle)
+                .filter(title -> title.endsWith(marker))
+                .toList();
+
+        assertEquals(List.of("apple " + marker, "Zebra " + marker, "zen " + marker), titles);
+    }
+
+    @Test
     void pageSizeShouldBeCapped() {
         assertEquals(BookService.MAX_PAGE_SIZE, service.findAll(0, 10_000).getSize());
         assertEquals(1, service.findAll(-5, 0).getSize());

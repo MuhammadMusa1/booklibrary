@@ -18,6 +18,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Collectors;
+
 /**
  * Turns exceptions into RFC 7807 responses. Only messages written for clients are shown;
  * anything unexpected becomes a generic 500 with a trace id that points to the server log.
@@ -60,11 +64,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                                                                   HttpHeaders headers,
                                                                   HttpStatusCode status,
                                                                   WebRequest request) {
-        String detail = ex.getBindingResult().getFieldErrors().stream()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
-                .findFirst()
-                .orElse("Invalid request");
-        return ResponseEntity.badRequest().body(problem(HttpStatus.BAD_REQUEST, "Validation Error", detail));
+        // Every broken field in one response, in a stable order, so the client can fix them all at once.
+        List<FieldViolation> errors = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> new FieldViolation(error.getField(), error.getDefaultMessage()))
+                .sorted(Comparator.comparing(FieldViolation::field).thenComparing(FieldViolation::message))
+                .toList();
+        String detail = errors.isEmpty()
+                ? "Invalid request"
+                : errors.stream().map(e -> e.field() + ": " + e.message()).collect(Collectors.joining("; "));
+        ProblemDetail problemDetail = problem(HttpStatus.BAD_REQUEST, "Validation Error", detail);
+        problemDetail.setProperty("errors", errors);
+        return ResponseEntity.badRequest().body(problemDetail);
+    }
+
+    record FieldViolation(String field, String message) {
     }
 
     private static ProblemDetail problem(HttpStatus status, String title, String detail) {
